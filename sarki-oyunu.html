@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Şarkıyı Bul 🎵</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: linear-gradient(135deg, #ff9a9e, #fad0c4);
+      color: #222;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 10px;
+    }
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      width: 100%;
+      max-width: 450px;
+    }
+    input {
+      padding: 12px;
+      width: 70%;
+      border-radius: 12px;
+      border: 1px solid #ccc;
+      font-size: 16px;
+    }
+    button {
+      padding: 14px 18px;
+      margin: 8px;
+      border: none;
+      border-radius: 12px;
+      background-color: #ff6b81;
+      color: white;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #ff4757;
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+    li {
+      background: #ffe6ea;
+      margin: 5px 0;
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 16px;
+    }
+    .game-screen { display: none; margin-top: 20px; }
+    #word {
+      font-size: 28px;
+      font-weight: bold;
+      margin: 10px 0;
+      animation: pulse 1s infinite;
+      color: #ff3f6c;
+    }
+    #timer {
+      font-size: 24px;
+      margin: 10px 0;
+      font-weight: bold;
+      color: #333;
+    }
+    #currentPlayer {
+      font-size: 20px;
+      margin: 10px 0;
+      font-weight: bold;
+    }
+    #winner {
+      margin-top:20px;
+      font-size:22px;
+      font-weight:bold;
+      color:#ff3f6c;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); color: #ff1a55; }
+      100% { transform: scale(1); }
+    }
+    .time-adjust button {
+      width: 50px;
+      font-size: 20px;
+      padding: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎤 Şarkıyı Bul</h1>
+
+    <!-- Oyuncu Ekleme -->
+    <div id="playerSetup">
+      <p>Oyuncu ismini yaz ve ekle:</p>
+      <input type="text" id="playerName" placeholder="Oyuncu adı">
+      <button onclick="addPlayer()">Ekle</button>
+      <ul id="playerList"></ul>
+      <div class="time-adjust">
+        <p>Süre: <span id="timeSetting">10</span> saniye</p>
+        <button onclick="changeTime(-1)">-</button>
+        <button onclick="changeTime(1)">+</button>
+      </div>
+      <button onclick="startGame()">Başlat</button>
+    </div>
+
+    <!-- Oyun Ekranı -->
+    <div class="game-screen" id="gameScreen">
+      <p id="currentPlayer"></p>
+      <p id="word"></p>
+      <p>Süre: <span id="timer">10</span> saniye</p>
+      <div>
+        <button onclick="correct()">✅ Söyledi</button>
+        <button onclick="wrong()">❌ Söyleyemedi</button>
+      </div>
+      <div>
+        <button id="pauseBtn" onclick="togglePause()">⏸️ Durdur</button>
+        <button onclick="finishGame()">🏁 Bitir</button>
+      </div>
+      <h3>Puanlar</h3>
+      <ul id="scoreList"></ul>
+      <div id="winner"></div>
+    </div>
+
+    <!-- Sonuç Ekranı -->
+    <div id="resultScreen" class="game-screen">
+      <h2>Oyun Bitti!</h2>
+      <div id="resultText"></div>
+      <button onclick="restartGame()">🔄 Tekrar Oyna</button>
+    </div>
+
+  </div>
+
+  <script>
+    // Kelimeleri JSON'dan yükle
+    let words = [];
+    fetch("words.json")
+      .then(response => response.json())
+      .then(data => {
+        words = data;
+        console.log(words.length + " kelime yüklendi!");
+      })
+      .catch(err => {
+        console.error("Kelime listesi yüklenemedi:", err);
+        words = ["aşk","kalp","yol","yağmur"];
+      });
+
+    const players = [];
+    let currentPlayer = null;
+    let currentWord = "";
+    let timerInterval = null;
+    let timeLeft = 10;
+    let gameRunning = true;
+    let paused = false;
+    let gameTime = 10;
+
+    function addPlayer() {
+      const nameInput = document.getElementById("playerName");
+      const name = nameInput.value.trim();
+      if (name !== "") {
+        players.push({ name: name, score: 0 });
+        updateList();
+        nameInput.value = "";
+      }
+    }
+
+    function updateList() {
+      const list = document.getElementById("playerList");
+      list.innerHTML = "";
+      players.forEach(p => {
+        const li = document.createElement("li");
+        li.textContent = p.name;
+        list.appendChild(li);
+      });
+    }
+
+    function changeTime(amount){
+      gameTime += amount;
+      if(gameTime < 5) gameTime = 5;
+      if(gameTime > 30) gameTime = 30;
+      document.getElementById("timeSetting").textContent = gameTime;
+    }
+
+    function startGame() {
+      if (players.length < 2) {
+        alert("En az 2 oyuncu ekle kanka!");
+        return;
+      }
+      document.getElementById("playerSetup").style.display = "none";
+      document.getElementById("gameScreen").style.display = "block";
+      document.getElementById("resultScreen").style.display = "none";
+      gameRunning = true;
+      paused = false;
+      document.getElementById("pauseBtn").textContent = "⏸️ Durdur";
+      nextTurn();
+    }
+
+    function nextTurn() {
+      if (!gameRunning) return;
+
+      currentWord = words[Math.floor(Math.random() * words.length)];
+      currentPlayer = players[Math.floor(Math.random() * players.length)];
+
+      document.getElementById("word").textContent = `"${currentWord}" kelimesi için şarkı söyle!`;
+      document.getElementById("currentPlayer").textContent = `Sıradaki oyuncu: ${currentPlayer.name}`;
+      timeLeft = gameTime;
+      document.getElementById("timer").textContent = timeLeft;
+
+      startTimer();
+      updateScores();
+    }
+
+    function startTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!paused) {
+          timeLeft--;
+          document.getElementById("timer").textContent = timeLeft;
+          if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            wrong();
+          }
+        }
+      }, 1000);
+    }
+
+    function correct() {
+      currentPlayer.score++;
+      clearInterval(timerInterval);
+      nextTurn();
+    }
+
+    function wrong() {
+      clearInterval(timerInterval);
+      nextTurn();
+    }
+
+    function updateScores() {
+      const scoreList = document.getElementById("scoreList");
+      scoreList.innerHTML = "";
+      players.forEach(p => {
+        const li = document.createElement("li");
+        li.textContent = `${p.name}: ${p.score}`;
+        scoreList.appendChild(li);
+      });
+    }
+
+    function togglePause() {
+      const btn = document.getElementById("pauseBtn");
+      paused = !paused;
+      btn.textContent = paused ? "▶️ Devam" : "⏸️ Durdur";
+    }
+
+    function finishGame() {
+      gameRunning = false;
+      clearInterval(timerInterval);
+
+      let maxScore = Math.max(...players.map(p => p.score));
+      let winners = players.filter(p => p.score === maxScore).map(p => p.name);
+
+      document.getElementById("gameScreen").style.display = "none";
+      const resultDiv = document.getElementById("resultScreen");
+      resultDiv.style.display = "block";
+
+      let resultHTML = `<p><strong>Kazanan:</strong> ${winners.join(", ")} 🏆</p>`;
+      resultHTML += "<ul>";
+      players.forEach(p=>{
+        resultHTML += `<li>${p.name}: ${p.score} kelime</li>`;
+      });
+      resultHTML += "</ul>";
+      document.getElementById("resultText").innerHTML = resultHTML;
+    }
+
+    function restartGame(){
+      players.forEach(p=>p.score=0);
+      document.getElementById("resultScreen").style.display = "none";
+      document.getElementById("playerSetup").style.display = "block";
+      document.getElementById("gameScreen").style.display = "none";
+      updateList();
+    }
+  </script>
+</body>
+</html>
